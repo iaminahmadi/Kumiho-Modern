@@ -603,14 +603,24 @@ jobs:
           umask 077
           keyfile=$(mktemp)
           trap 'rm -f "$keyfile"' EXIT
+          phase='decoding the signing keystore'
+          trap 'echo "::error::Failure while $phase (line $LINENO)"' ERR
           printf '%s' "$STORE" | base64 -d > "$keyfile"
           unset STORE
-          apksigner sign --ks "$keyfile" --ks-key-alias modern --ks-pass env:PASS --key-pass env:PASS \
+          phase='reading the modern certificate from PKCS12'
+          cert=$(keytool -exportcert -alias modern -keystore "$keyfile" -storetype PKCS12 -storepass:env PASS | sha256sum | cut -d ' ' -f1)
+          [[ "$cert" =~ ^[0-9a-f]{64}$ ]]
+          phase='signing the APK'
+          apksigner sign --ks "$keyfile" --ks-type PKCS12 --ks-key-alias modern --ks-pass env:PASS --key-pass env:PASS \
             --out Kumiho-Modern.apk unsigned.apk
           unset PASS
-          apksigner verify --verbose --print-certs Kumiho-Modern.apk > verify.txt
-          cert=$(awk '/^Signer #1 certificate SHA-256 digest:/ {print $NF}' verify.txt)
-          [[ "$cert" =~ ^[0-9a-f]{64}$ ]]
+          phase='verifying APK signatures'
+          apksigner verify --verbose --print-certs Kumiho-Modern.apk | tee verify.txt
+          if ! tr -d ':\r' < verify.txt | grep -Fi "$cert" >/dev/null; then
+            echo '::error::Could not confirm the signing certificate SHA-256 in apksigner output.'
+            exit 1
+          fi
+          phase='preparing checksums and release notes'
           if [[ -n "$PREVIOUS_CERT" && "$cert" != "$PREVIOUS_CERT" ]]; then
             echo '::error::Signing certificate changed; refusing to break upgrades.'
             exit 1
