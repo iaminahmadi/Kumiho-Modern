@@ -174,6 +174,19 @@ jobs:
           go-version-file: go.mod
           cache: true
 
+      - name: Prepare phone build without emulator images
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup
+          python3 - <<'PY'
+          from pathlib import Path
+          script = Path('scripts/android-setup.sh')
+          source = script.read_text()
+          images = ' emulator "system-images;$SDK_PLATFORM;google_apis;x86_64" "system-images;$SDK_PLATFORM;google-tv;x86_64"'
+          assert source.count(images) == 2, 'Unexpected SDK package list'
+          script.write_text(source.replace(images, ''))
+          PY
+          df -h /
+
       - name: Set up Android toolchain
         run: bash scripts/android-setup.sh --ci
 
@@ -187,6 +200,28 @@ jobs:
       - name: Upload device debug APK
         uses: actions/upload-artifact@v6
         with:
-          name: Kumiho-Modern-APK
+          name: Kumiho-Modern-APK-${{ github.run_id }}
           path: android/app/build/outputs/apk/debug/app-debug.apk
+          overwrite: true
           if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          name: Kumiho-Modern-APK-${{ github.run_id }}
+          path: dist
+      - name: Publish APK to this repository's Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test -s dist/app-debug.apk
+          mv dist/app-debug.apk dist/Kumiho-Modern.apk
+          gh release create "modern-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" dist/Kumiho-Modern.apk \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Kumiho Modern #${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}" \
+            --notes "Personal Android debug build. Based on benyamin-git/Kumiho@11b31fd9fe8979319c194f67b26c15d002b4800d."
