@@ -17,6 +17,46 @@ jobs:
       - name: Install Fox dashboard for phones
         run: |
           git apply - <<'PATCH'
+          --- a/android/app/src/main/java/dev/benyamin/kumiho/ui/App.kt
+          +++ b/android/app/src/main/java/dev/benyamin/kumiho/ui/App.kt
+          @@ -48,3 +48,2 @@
+           import dev.benyamin.kumiho.ui.settings.SettingsRoute
+          -import dev.benyamin.kumiho.ui.setup.SetupRoute
+           import dev.benyamin.kumiho.ui.shell.AppShell
+          @@ -162,3 +161,3 @@
+                               KumihoTheme(colors = state.colors, language = language, font = font) {
+          -                        if (setupComplete == null || glass == null) {
+          +                        if (glass == null) {
+                                       SetupGateLoading()
+          @@ -180,19 +179,11 @@
+                                           } else {
+          -                                    when (setupComplete) {
+          -                                        false -> SetupRoute(container)
+          -                                        true -> {
+          -                                            AppShell(
+          -                                                nav = nav,
+          -                                                home = { DashboardRoute(container) },
+          -                                                locations = { LocationsRoute(container) },
+          -                                                settings = { SettingsRoute(container = container) },
+          -                                                logs = { LogsRoute(container) },
+          -                                                diagnostics = { DiagnosticsRoute(container = container) },
+          -                                            )
+          -                                        }
+          -                                        null -> Unit
+          -                                    }
+          -                                    if (setupComplete == true) {
+          -                                        UpdatePromptHost(container)
+          -                                    }
+          +                                    AppShell(
+          +                                        nav = nav,
+          +                                        home = { DashboardRoute(container) },
+          +                                        locations = { LocationsRoute(container) },
+          +                                        settings = { SettingsRoute(container = container) },
+          +                                        logs = { LogsRoute(container) },
+          +                                        diagnostics = { DiagnosticsRoute(container = container) },
+          +                                    )
+          +                                    UpdatePromptHost(container)
+                                           }
           --- a/android/app/src/main/java/dev/benyamin/kumiho/ui/dashboard/LedgerHome.kt
           +++ b/android/app/src/main/java/dev/benyamin/kumiho/ui/dashboard/LedgerHome.kt
           @@ -39,6 +39,7 @@
@@ -66,6 +106,20 @@ jobs:
                Column(
                    modifier = modifier
                        .fillMaxWidth()
+          --- a/android/app/src/main/java/dev/benyamin/kumiho/ui/dashboard/DashboardScreen.kt
+          +++ b/android/app/src/main/java/dev/benyamin/kumiho/ui/dashboard/DashboardScreen.kt
+          @@ -291,10 +291,6 @@
+                                   }
+          -                        LedgerRates(
+          -                            state = state,
+          -                            modifier = Modifier.padding(vertical = gapHalf),
+          -                        )
+          -                        LedgerFacts(
+          +                        FoxConnectionPanel(
+                                       state = state,
+                                       modifier = Modifier.padding(vertical = gapHalf),
+                                   )
+                               }
           PATCH
           cat > android/app/src/main/java/dev/benyamin/kumiho/ui/dashboard/FoxHome.kt <<'KOTLIN'
           package dev.benyamin.kumiho.ui.dashboard
@@ -174,9 +228,22 @@ jobs:
           }
 
           @Composable
+          internal fun FoxConnectionPanel(state: DashboardState, modifier: Modifier) {
+              val colors = MaterialTheme.colorScheme
+              Column(
+                  modifier.fillMaxWidth().background(colors.surface, RoundedCornerShape(24.dp)).padding(16.dp),
+                  verticalArrangement = Arrangement.spacedBy(12.dp)
+              ) {
+                  LedgerRates(state = state)
+                  Box(Modifier.fillMaxWidth().height(1.dp).background(colors.outlineVariant))
+                  LedgerFacts(state = state)
+              }
+          }
+
+          @Composable
           internal fun FoxRates(active: Boolean, live: Boolean, down: String?, up: String?, modifier: Modifier, total: @Composable () -> Unit) {
               val colors = MaterialTheme.colorScheme
-              Column(modifier.fillMaxWidth().testTag(DashboardTags.GLASS_RATES).background(colors.surface, RoundedCornerShape(24.dp)).padding(12.dp),
+              Column(modifier.fillMaxWidth().testTag(DashboardTags.GLASS_RATES),
                   verticalArrangement = Arrangement.spacedBy(12.dp)) {
                   Row(verticalAlignment = Alignment.CenterVertically) {
                       Text(stringResource(R.string.dashboard_traffic_title), Modifier.weight(1f), color = colors.onSurface, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
@@ -186,8 +253,14 @@ jobs:
                               color = Midnight, style = MaterialTheme.typography.labelMedium)
                       }
                   }
-                  Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                  Row(
+                      Modifier.fillMaxWidth().height(IntrinsicSize.Min)
+                          .background(Brush.horizontalGradient(listOf(Mint, Color(0xFFDDE9FF), Lilac)), RoundedCornerShape(19.dp))
+                          .padding(vertical = 14.dp),
+                      verticalAlignment = Alignment.CenterVertically
+                  ) {
                       FoxSpeed(true, down, Modifier.weight(1f).testTag(DashboardTags.CARD_DOWNLOAD))
+                      Box(Modifier.width(1.dp).fillMaxHeight().background(Midnight.copy(alpha = 0.18f)))
                       FoxSpeed(false, up, Modifier.weight(1f).testTag(DashboardTags.CARD_UPLOAD))
                   }
                   Row(Modifier.fillMaxWidth().testTag(DashboardTags.CARD_SESSION), verticalAlignment = Alignment.CenterVertically) {
@@ -203,8 +276,8 @@ jobs:
               val icon = if (download) R.drawable.ic_arrow_down else R.drawable.ic_arrow_up
               val label = if (download) R.string.dashboard_down else R.string.dashboard_up
               val split = value?.lastIndexOf(' ') ?: -1
-              Column(modifier.background(Brush.linearGradient(listOf(tint, if (download) Color(0xFFCEFFF1) else Color(0xFFE7DFFF))), RoundedCornerShape(19.dp))
-                  .padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+              Column(modifier.padding(horizontal = 8.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                  verticalArrangement = Arrangement.spacedBy(5.dp)) {
                   Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                       Icon(painterResource(icon), null, Modifier.background(Midnight, CircleShape).padding(5.dp).size(16.dp), tint = tint)
                       Text(stringResource(label), color = Midnight, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
@@ -218,7 +291,7 @@ jobs:
           @Composable
           internal fun FoxFacts(server: String?, exit: String?, dns: String?, ipv6: String?, modifier: Modifier) {
               val colors = MaterialTheme.colorScheme
-              Column(modifier.fillMaxWidth().testTag(DashboardTags.LEDGER).background(colors.surface, RoundedCornerShape(24.dp)).padding(16.dp),
+              Column(modifier.fillMaxWidth().testTag(DashboardTags.LEDGER),
                   verticalArrangement = Arrangement.spacedBy(11.dp)) {
                   Text(stringResource(R.string.dashboard_connection_title), color = colors.onSurface, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
                   FoxDetail(R.string.dashboard_server_title, server, DashboardTags.CARD_SERVER, Lilac)
