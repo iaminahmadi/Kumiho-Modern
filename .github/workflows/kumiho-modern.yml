@@ -14,152 +14,225 @@ jobs:
           ref: 11b31fd9fe8979319c194f67b26c15d002b4800d
           persist-credentials: false
 
-      - name: Apply phone dashboard design
+      - name: Install Fox dashboard for phones
         run: |
           git apply - <<'PATCH'
           --- a/android/app/src/main/java/dev/benyamin/kumiho/ui/dashboard/LedgerHome.kt
           +++ b/android/app/src/main/java/dev/benyamin/kumiho/ui/dashboard/LedgerHome.kt
-          @@ -12,4 +12,12 @@
-           import androidx.compose.foundation.layout.size
-           import androidx.compose.foundation.shape.CircleShape
-          +import androidx.compose.foundation.shape.RoundedCornerShape
-          +import androidx.compose.ui.draw.clip
-          +import androidx.compose.ui.draw.drawBehind
-          +import androidx.compose.ui.geometry.Offset
-          +import androidx.compose.ui.graphics.Brush
-          +import androidx.compose.ui.graphics.drawscope.Stroke
-          +import androidx.compose.ui.unit.LayoutDirection
+          @@ -39,6 +39,7 @@
+           import dev.benyamin.kumiho.ui.theme.Dimens
+           import dev.benyamin.kumiho.ui.theme.LocalAppLanguage
+           import dev.benyamin.kumiho.ui.theme.LocalKumihoColors
           +import dev.benyamin.kumiho.ui.theme.LocalKumihoTvMode
-           import androidx.compose.material3.HorizontalDivider
-           import androidx.compose.material3.Icon
-          @@ -68,15 +76,26 @@
+           
+           /**
+            * The Home screen's primary object: the one accent status panel. It carries
+          @@ -67,6 +68,10 @@
+                   null
                }
- 
-          +    val phone = !LocalKumihoTvMode.current
-          +    val ink = statusDotColor(phase)
-          +    val hero = if (phone) {
-          +        Modifier.clip(RoundedCornerShape(20.dp)).drawBehind {
-          +            val end = if (layoutDirection == LayoutDirection.Rtl) 0f else size.width
-          +            val center = Offset(end, size.height)
-          +            val radius = size.width * 0.72f
-          +            drawRect(Brush.radialGradient(listOf(ink.copy(alpha = .18f), ink.copy(alpha = 0f)), center, radius))
-          +            for (i in 1..4) {
-          +                drawCircle(ink.copy(alpha = .12f), radius * i / 5f, center, style = Stroke(1.dp.toPx()))
-          +            }
-          +        }.padding(horizontal = 14.dp, vertical = 12.dp)
-          +    } else Modifier
-          +    val inset = PaddingValues(horizontal = Dimens.Space4, vertical = Dimens.Space3)
+           
+          +    if (!LocalKumihoTvMode.current) {
+          +        FoxHeader(state, uptime, modifier) { HeroLocation(state) }
+          +        return
+          +    }
                KumihoCard(
                    modifier = modifier
                        .fillMaxWidth()
-                       .testTag(DashboardTags.CARD_LOCATION),
-          -        contentPadding = PaddingValues(
-          -            horizontal = Dimens.Space4,
-          -            vertical = Dimens.Space3,
-          -        ),
-          +        contentPadding = if (phone) PaddingValues(0.dp) else inset,
-                   level = CardLevel.Accent,
-               ) {
-          -        Column(verticalArrangement = Arrangement.spacedBy(Dimens.Space3)) {
-          +        Column(modifier = hero, verticalArrangement = Arrangement.spacedBy(Dimens.Space3)) {
-                       Row(
-                           modifier = Modifier.fillMaxWidth(),
-          @@ -89,5 +108,11 @@
-                               horizontalArrangement = Arrangement.spacedBy(Dimens.Space2),
-                           ) {
-          -                    PhaseDot(phase)
-          +                    if (phone) {
-          +                        Box(Modifier.background(ink.copy(alpha = .15f), CircleShape).padding(5.dp)) {
-          +                            PhaseDot(phase)
-          +                        }
-          +                    } else {
-          +                        PhaseDot(phase)
-          +                    }
-                               Text(
-                                   text = phaseLabel(phase),
-          @@ -102,5 +127,9 @@
-                           }
-                           if (uptime != null) {
-          -                    Column(horizontalAlignment = Alignment.End) {
-          +                    val clock = if (phone) {
-          +                        Modifier.background(MaterialTheme.colorScheme.surface.copy(alpha = .65f), RoundedCornerShape(12.dp))
-          +                            .padding(horizontal = 8.dp, vertical = 4.dp)
-          +                    } else Modifier
-          +                    Column(modifier = clock, horizontalAlignment = Alignment.End) {
-                                   KumihoEyebrow(stringResource(R.string.dashboard_uptime_label))
-                                   Text(
-          @@ -114,4 +143,5 @@
-                       }
-                       if (status != null) {
-          +                if (phone) HorizontalDivider(color = ink.copy(alpha = .2f))
-                           HeroLocation(state)
-                       }
-          @@ -333,5 +363,15 @@
-               modifier: Modifier = Modifier,
-           ) {
-          -    Column(modifier = modifier.testTag(tag)) {
-          +    val phone = !LocalKumihoTvMode.current
-          +    val accent = if (icon == R.drawable.ic_arrow_down) {
-          +        MaterialTheme.colorScheme.primary
-          +    } else {
-          +        MaterialTheme.colorScheme.tertiary
-          +    }
-          +    val tile = if (phone) {
-          +        Modifier.background(accent.copy(alpha = .09f), RoundedCornerShape(16.dp))
-          +            .padding(horizontal = 8.dp, vertical = 8.dp)
-          +    } else Modifier
-          +    Column(modifier = modifier.testTag(tag).then(tile)) {
-                   Row(
-                       verticalAlignment = Alignment.CenterVertically,
-          @@ -341,6 +381,6 @@
-                           painter = painterResource(icon),
-                           contentDescription = null,
-          -                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-          -                modifier = Modifier.size(14.dp),
-          +                tint = if (phone) accent else MaterialTheme.colorScheme.onSurfaceVariant,
-          +                modifier = if (phone) Modifier.size(18.dp) else Modifier.size(14.dp),
-                       )
-                       Text(
-          @@ -357,4 +397,19 @@
-                           modifier = Modifier.padding(top = 2.dp),
-                       )
-          +        } else if (phone) {
-          +            val split = value.lastIndexOf(' ')
-          +            Text(
-          +                text = if (split > 0) value.substring(0, split) else value,
-          +                style = MaterialTheme.typography.headlineLarge,
-          +                fontWeight = FontWeight.Bold,
-          +                color = MaterialTheme.colorScheme.onSurface,
+          @@ -222,6 +227,16 @@
+               val live = active && rates != null
+               val totals = status?.totals?.takeIf { active }
+           
+          +    if (!LocalKumihoTvMode.current) {
+          +        FoxRates(active, live, rates?.let { rateValue(it.down) }, rates?.let { rateValue(it.up) }, modifier) {
+          +            if (totals != null) SessionTotal(totals) else Text(
+          +                text = DashboardFormat.DASH,
+          +                style = MaterialTheme.typography.titleSmall,
+          +                color = MaterialTheme.colorScheme.onSurfaceVariant,
           +            )
-          +            if (split > 0) {
-          +                Text(
-          +                    text = value.substring(split + 1),
-          +                    style = MaterialTheme.typography.bodySmall,
-          +                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-          +                )
-          +            }
-                   } else {
-                       val split = value.lastIndexOf(' ')
-          @@ -527,10 +582,16 @@
-               modifier: Modifier = Modifier,
-           ) {
-          -    val shape = MaterialTheme.shapes.small
-          +    val phone = !LocalKumihoTvMode.current
-          +    val shape = if (phone) RoundedCornerShape(14.dp) else MaterialTheme.shapes.small
-          +    val edge = if (phone) {
-          +        Modifier.background(MaterialTheme.colorScheme.primary.copy(alpha = .05f), shape)
-          +    } else {
-          +        Modifier.border(1.dp, controlOutlineColor(), shape)
+          +        }
+          +        return
+          +    }
+               GlassPanel(
+                   modifier = modifier
+                       .fillMaxWidth()
+          @@ -455,6 +470,10 @@
+                   Ipv6Display.Missing -> null
+               }
+           
+          +    if (!LocalKumihoTvMode.current) {
+          +        FoxFacts(server, exitIp, dns, ipv6, modifier)
+          +        return
           +    }
                Column(
                    modifier = modifier
-                       .testTag(tag)
-                       .glassTier(GlassTier.Tile, shape)
-          -            .border(1.dp, controlOutlineColor(), shape)
-          +            .then(edge)
-                       .padding(horizontal = Dimens.Space3, vertical = Dimens.Space1),
-                   verticalArrangement = Arrangement.spacedBy(2.dp),
+                       .fillMaxWidth()
           PATCH
+          cat > android/app/src/main/java/dev/benyamin/kumiho/ui/dashboard/FoxHome.kt <<'KOTLIN'
+          package dev.benyamin.kumiho.ui.dashboard
+
+          import androidx.compose.foundation.Canvas
+          import androidx.compose.foundation.background
+          import androidx.compose.foundation.layout.*
+          import androidx.compose.foundation.shape.CircleShape
+          import androidx.compose.foundation.shape.RoundedCornerShape
+          import androidx.compose.material3.*
+          import androidx.compose.runtime.Composable
+          import androidx.compose.ui.Alignment
+          import androidx.compose.ui.Modifier
+          import androidx.compose.ui.draw.clip
+          import androidx.compose.ui.geometry.Offset
+          import androidx.compose.ui.graphics.Brush
+          import androidx.compose.ui.graphics.Color
+          import androidx.compose.ui.graphics.Path
+          import androidx.compose.ui.graphics.drawscope.Stroke
+          import androidx.compose.ui.platform.testTag
+          import androidx.compose.ui.res.painterResource
+          import androidx.compose.ui.res.stringResource
+          import androidx.compose.ui.text.font.FontWeight
+          import androidx.compose.ui.unit.dp
+          import androidx.compose.ui.unit.sp
+          import dev.benyamin.kumiho.R
+          import dev.benyamin.kumiho.ui.components.KumihoStatusChip
+          import dev.benyamin.kumiho.ui.components.StatusTone
+          import dev.benyamin.kumiho.ui.i18n.BidiText
+
+          private val Midnight = Color(0xFF14142A)
+          private val Mint = Color(0xFF72F4D5)
+          private val Lilac = Color(0xFFC3AEFF)
+
+          // Original geometric fox; decorative only, not another VPN control.
+          @Composable
+          private fun FoxOrbit(accent: Color, modifier: Modifier) {
+              Canvas(modifier.aspectRatio(1f)) {
+                  val u = size.minDimension / 100f
+                  drawCircle(Brush.radialGradient(listOf(accent.copy(alpha = .32f), Color.Transparent)))
+                  for (r in listOf(38f, 48f)) {
+                      drawCircle(accent.copy(alpha = .36f), r*u, style = Stroke(u*.7f))
+                  }
+                  drawCircle(accent, 2.6f*u, Offset(50*u, 2*u))
+                  drawCircle(Color.White, 1.7f*u, Offset(12*u, 50*u))
+                  fun facet(color: Color, vararg xy: Int) {
+                      val p = Path()
+                      p.moveTo(xy[0]*u, xy[1]*u)
+                      for (i in 2 until xy.size step 2) p.lineTo(xy[i]*u, xy[i+1]*u)
+                      p.close()
+                      drawPath(p, color)
+                  }
+                  facet(accent, 16,21, 40,34, 60,34, 84,21, 77,49, 84,61, 50,82, 16,61, 23,49)
+                  facet(Midnight, 21,28, 35,36, 25,44)
+                  facet(Midnight, 79,28, 65,36, 75,44)
+                  facet(Color.White, 16,61, 33,54, 50,76, 67,54, 84,61, 50,82)
+                  facet(Midnight.copy(alpha=.18f), 50,34, 60,34, 77,49, 67,54, 50,76)
+                  facet(Midnight, 28,48, 43,55, 44,60, 35,56)
+                  facet(Midnight, 72,48, 57,55, 56,60, 65,56)
+                  facet(Midnight, 44,70, 56,70, 50,77)
+              }
+          }
+
+          @Composable
+          internal fun FoxHeader(state: DashboardState, uptime: String?, modifier: Modifier, location: @Composable () -> Unit) {
+              val phase = state.phase
+              val accent = when (phase) {
+                  DashboardPhase.CONNECTED -> Mint
+                  DashboardPhase.ERROR, DashboardPhase.PERMISSION_NEEDED, DashboardPhase.SERVICE_UNAVAILABLE -> Color(0xFFFFA08D)
+                  DashboardPhase.WAITING, DashboardPhase.CONNECTING, DashboardPhase.RECONNECTING, DashboardPhase.PROXY_ONLY -> Color(0xFFFFD583)
+                  else -> Lilac
+              }
+              val sky = if (phase == DashboardPhase.CONNECTED) Color(0xFF13585D) else Color(0xFF493184)
+              Column(modifier.fillMaxWidth().testTag(DashboardTags.CARD_LOCATION)
+                  .clip(RoundedCornerShape(28.dp)).background(Brush.linearGradient(listOf(Midnight, sky)))
+                  .padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                  Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp),
+                      verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                      Column(Modifier.weight(1.5f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                          Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                              Box(Modifier.size(9.dp).background(accent, CircleShape))
+                              Text("KUMIHO", color = accent, fontSize = 12.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
+                          }
+                          Text(phaseLabel(phase), Modifier.testTag(DashboardTags.STATE_WORD), color = Color.White,
+                              fontWeight = FontWeight.Bold, fontSize = 26.sp, lineHeight = 33.sp)
+                          if (uptime != null) {
+                              Text(stringResource(R.string.dashboard_uptime_label), color = Color.White.copy(alpha=.82f), style = MaterialTheme.typography.labelMedium)
+                              Text(uptime, color = accent, fontWeight = FontWeight.Bold, fontSize = 21.sp)
+                          }
+                      }
+                      FoxOrbit(accent, Modifier.weight(1f).widthIn(max = 156.dp))
+                  }
+                  if (phase == DashboardPhase.PROXY_ONLY) {
+                      KumihoStatusChip(tone = StatusTone.Neutral, label = stringResource(R.string.dashboard_proxy_only_chip))
+                  }
+                  if (state.status != null) {
+                      Box(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface, RoundedCornerShape(18.dp)).padding(14.dp)) { location() }
+                  }
+              }
+          }
+
+          @Composable
+          internal fun FoxRates(active: Boolean, live: Boolean, down: String?, up: String?, modifier: Modifier, total: @Composable () -> Unit) {
+              val colors = MaterialTheme.colorScheme
+              Column(modifier.fillMaxWidth().testTag(DashboardTags.GLASS_RATES).background(colors.surface, RoundedCornerShape(24.dp)).padding(12.dp),
+                  verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                  Row(verticalAlignment = Alignment.CenterVertically) {
+                      Text(stringResource(R.string.dashboard_traffic_title), Modifier.weight(1f), color = colors.onSurface, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                      if (!active || live) {
+                          Text(stringResource(if (live) R.string.dashboard_traffic_live else R.string.dashboard_traffic_offline),
+                              Modifier.background(if (live) Mint else Color(0xFFE4E4EF), CircleShape).padding(horizontal = 10.dp, vertical = 4.dp),
+                              color = Midnight, style = MaterialTheme.typography.labelMedium)
+                      }
+                  }
+                  Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                      FoxSpeed(true, down, Modifier.weight(1f).testTag(DashboardTags.CARD_DOWNLOAD))
+                      FoxSpeed(false, up, Modifier.weight(1f).testTag(DashboardTags.CARD_UPLOAD))
+                  }
+                  Row(Modifier.fillMaxWidth().testTag(DashboardTags.CARD_SESSION), verticalAlignment = Alignment.CenterVertically) {
+                      Text(stringResource(R.string.dashboard_session_total), Modifier.weight(1f), color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                      total()
+                  }
+              }
+          }
+
+          @Composable
+          private fun FoxSpeed(download: Boolean, value: String?, modifier: Modifier) {
+              val tint = if (download) Mint else Lilac
+              val icon = if (download) R.drawable.ic_arrow_down else R.drawable.ic_arrow_up
+              val label = if (download) R.string.dashboard_down else R.string.dashboard_up
+              val split = value?.lastIndexOf(' ') ?: -1
+              Column(modifier.background(Brush.linearGradient(listOf(tint, if (download) Color(0xFFCEFFF1) else Color(0xFFE7DFFF))), RoundedCornerShape(19.dp))
+                  .padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                  Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                      Icon(painterResource(icon), null, Modifier.background(Midnight, CircleShape).padding(5.dp).size(16.dp), tint = tint)
+                      Text(stringResource(label), color = Midnight, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                  }
+                  Text(if (value != null && split > 0) value.substring(0, split) else value ?: DashboardFormat.DASH,
+                      color = Midnight, fontSize = 26.sp, lineHeight = 31.sp, fontWeight = FontWeight.Bold)
+                  if (value != null && split > 0) Text(value.substring(split+1), color = Midnight, style = MaterialTheme.typography.bodySmall)
+              }
+          }
+
+          @Composable
+          internal fun FoxFacts(server: String?, exit: String?, dns: String?, ipv6: String?, modifier: Modifier) {
+              val colors = MaterialTheme.colorScheme
+              Column(modifier.fillMaxWidth().testTag(DashboardTags.LEDGER).background(colors.surface, RoundedCornerShape(24.dp)).padding(16.dp),
+                  verticalArrangement = Arrangement.spacedBy(11.dp)) {
+                  Text(stringResource(R.string.dashboard_connection_title), color = colors.onSurface, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                  FoxDetail(R.string.dashboard_server_title, server, DashboardTags.CARD_SERVER, Lilac)
+                  FoxDetail(R.string.dashboard_exit_title, exit, DashboardTags.CARD_EXIT, Mint)
+                  FoxDetail(R.string.dashboard_dns_title, dns, DashboardTags.CARD_DNS, Color(0xFF89BDFF))
+                  FoxDetail(R.string.dashboard_ipv6_title, ipv6, DashboardTags.CARD_IPV6, Color(0xFFFFBB88), false)
+              }
+          }
+
+          @Composable
+          private fun FoxDetail(label: Int, value: String?, tag: String, accent: Color, isolate: Boolean = true) {
+              Row(Modifier.fillMaxWidth().testTag(tag), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                  Box(Modifier.size(5.dp, 23.dp).background(accent, CircleShape))
+                  Text(stringResource(label), Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                  Text(value?.let { if (isolate) BidiText.isolateLtr(it) else it } ?: DashboardFormat.DASH,
+                      Modifier.weight(2f), color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodyMedium,
+                      textAlign = androidx.compose.ui.text.style.TextAlign.End, fontWeight = FontWeight.Medium)
+              }
+          }
+          KOTLIN
 
       - name: Set up JDK 17
         uses: actions/setup-java@v5
